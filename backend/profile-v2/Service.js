@@ -52,12 +52,15 @@ function loadV2_(book, slug) {
   var slugCol = headers.indexOf('Player Slug'), statusCol = headers.indexOf('Status');
   if (slugCol < 0 || statusCol < 0) throw new Error('Profile headers need configuration.');
   var matches = rows.filter(function(r){return r[slugCol] === slug && r[statusCol] === 'Active';});
-  if (matches.length !== 1) throw new Error('Profile unavailable. Staff can check its status or duplicate entries.');
+  if (matches.length > 1) throw new Error('Profile unavailable. Staff can check its status or duplicate entries.');
   var profile = {};
   Object.keys(HEADERS_V2_).forEach(function(key){
     var index = headers.indexOf(HEADERS_V2_[key]);
-    profile[key] = index < 0 ? '' : matches[0][index];
+    profile[key] = index < 0 || !matches.length ? '' : matches[0][index];
   });
+  var identity=rosterPlayerV2_(book,slug);
+  if(!matches.length && !identity)throw new Error('Profile unavailable.');
+  if(!matches.length)profile=identity;
   // One immutable seed per player decouples subsequent revisions from legacy form resubmissions.
   var log = book.getSheetByName('ProfileV2Events');
   if (!log) throw new Error('Run setupProfileV2 before enabling the portal.');
@@ -65,17 +68,18 @@ function loadV2_(book, slug) {
   var seed = events.find(function(e){return e.type === 'seed';});
   var state = ProfileV2Core.empty(seed ? seed.playerId : '', slug, seed ? seed.payload : profile);
   events.filter(function(e){return e.type !== 'seed';}).forEach(function(event){state = ProfileV2Core.apply(state,event);});
-  return {state:state, log:log, seeded:!!seed};
+  return {state:state, log:log, seeded:!!seed,identity:identity};
 }
 function doGet(e) {
   try {
     var c = configV2_();
     if(e.parameter.action==='tryoutChallenge')return jsonV2_({ok:true,challenge:recruitingChallengeV2_('tryout-registration')});
     if(e.parameter.action==='siteContactChallenge')return jsonV2_({ok:true,challenge:recruitingChallengeV2_('website-contact')});
+    if(e.parameter.action==='publicRoster')return jsonV2_({ok:true,data:rosterStoreV2_(SpreadsheetApp.openById(c.sheetId)).data});
     var slug = slugV2_(e.parameter.slug);
     if(e.parameter.action==='recruitingChallenge')return jsonV2_({ok:true,challenge:recruitingChallengeV2_(slug)});
     var loaded = loadV2_(SpreadsheetApp.openById(c.sheetId), slug);
-    return jsonV2_({ok:true, player:ProfileV2Core.publicProfile(loaded.state)});
+    return jsonV2_({ok:true, player:rosterIdentityV2_(ProfileV2Core.publicProfile(loaded.state),loaded.identity)});
   } catch (error) { return jsonV2_({ok:false, error:'Profile unavailable.'}); }
 }
 function doPost(e) {
@@ -88,11 +92,13 @@ function doPost(e) {
     if(req.action==='tryoutRegister'){if(e.postData.contents.length>6000)throw new Error('Registration is too large.');return jsonV2_(tryoutRegisterV2_(req,c));}
     if(req.action==='siteContact'){if(e.postData.contents.length>12000)throw new Error('Message is too large.');return jsonV2_(siteContactSendV2_(req,c));}
     if (req.action === 'addVideo') throw new Error('Use the video upload form.');
-    var actor = actorV2_(req.idToken,c), slug = slugV2_(req.slug);
+    var actor = actorV2_(req.idToken,c);
+    if(req.action==='adminDashboard'||req.action==='adminSaveRoster')return jsonV2_(adminRequestV2_(req,actor,c));
+    var slug = slugV2_(req.slug);
     lock = LockService.getScriptLock();
     if (!lock.tryLock(15000)) throw new Error('Service busy. Please retry.');
     var loaded = loadV2_(SpreadsheetApp.openById(c.sheetId),slug), state = loaded.state;
-    if (req.action === 'read') return jsonV2_({ok:true, profile:ProfileV2Core.view(state,actor)});
+    if (req.action === 'read') {var view=ProfileV2Core.view(state,actor);if(view.published)rosterIdentityV2_(view.published,loaded.identity);return jsonV2_({ok:true,profile:view});}
     var createdFile;
     if (req.action === 'uploadVideo') {
       if (!actor.admin && !Object.prototype.hasOwnProperty.call(state.access,actor.uid)) throw new Error('Profile access required.');

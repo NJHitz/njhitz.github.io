@@ -357,6 +357,8 @@
 
   </div>
 
+  <script src="scripts/profile-v2-config.js"></script>
+  <script src="scripts/roster-data.js?v=20261204-admin1"></script>
   <script>
     (function(){
       const teamsContainer = document.getElementById('teams-container');
@@ -441,6 +443,9 @@
 
           actions.appendChild(scheduleLink);
 
+          if (team.gameChangerId) {
+            const gcLink=document.createElement('a');gcLink.href='https://web.gc.com/teams/'+encodeURIComponent(team.gameChangerId);gcLink.textContent='GameChanger ↗';gcLink.target='_blank';gcLink.rel='noopener noreferrer';actions.appendChild(gcLink);
+          }
           if (team.usaSoftballId) {
             const usaLink = document.createElement('a');
             usaLink.className = 'usa-softball-link';
@@ -601,11 +606,7 @@
         errorEl.style.display = 'none';
         teamsContainer.innerHTML = '<div class="empty-message">Loading roster data…</div>';
 
-        fetch(season.dataFile, {cache:'no-cache'})
-          .then(resp => {
-            if(!resp.ok) throw new Error(`HTTP ${resp.status} loading ${season.dataFile}`);
-            return resp.json();
-          })
+        window.NJHitzRosterData.load(season.dataFile)
           .then(data => {
             allTeams = (data && data.teams) ? data.teams : [];
             if(!allTeams.length) throw new Error('No teams found in selected season JSON');
