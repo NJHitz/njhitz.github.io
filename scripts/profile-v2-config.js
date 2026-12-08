@@ -7,7 +7,7 @@ window.NJHitzProfileV2 = Object.freeze({
   endpoint: 'https://script.google.com/macros/s/AKfycbz3eGOVLqW8lEYYfpn4jvDnoARyQr6C_9MdNmtawZN5trsi1zefQa_9fVAs0u6JoAmE/exec',
   firebase: {
     apiKey: 'AIzaSyAlQPCrwEOIhRfy1-Gs7g5hNl2O8mFWq6E',
-    authDomain: 'nj-hitz-org.firebaseapp.com',
+    authDomain: 'auth.njhitz.org',
     projectId: 'nj-hitz-org',
     appId: '1:191365669190:web:71ed8b17d921727ee24547'
   }
