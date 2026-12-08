@@ -93,6 +93,7 @@ function doPost(e) {
     if(req.action==='siteContact'){if(e.postData.contents.length>12000)throw new Error('Message is too large.');return jsonV2_(siteContactSendV2_(req,c));}
     if (req.action === 'addVideo') throw new Error('Use the video upload form.');
     var actor = actorV2_(req.idToken,c);
+    if(req.action==='accountPlayers')return jsonV2_(accountPlayersV2_(SpreadsheetApp.openById(c.sheetId),actor));
     if(req.action==='adminDashboard'||req.action==='adminSaveRoster')return jsonV2_(adminRequestV2_(req,actor,c));
     var slug = slugV2_(req.slug);
     lock = LockService.getScriptLock();
@@ -215,3 +216,26 @@ function retryProfileNotificationsV2() {
   } finally { lock.releaseLock(); }
 }
 
+
+/* One authenticated account lookup; no per-player token checks or sheet reads. */
+function accountPlayersV2_(book,actor) {
+  var roster=rosterStoreV2_(book).data, access=Object.create(null);
+  if(!actor.admin){
+    var log=book.getSheetByName('ProfileV2Events');
+    if(!log)throw new Error('Profile access records are unavailable.');
+    var rows=log.getLastRow()>1?log.getRange(2,1,log.getLastRow()-1,1).getValues():[];
+    rows.forEach(function(row){
+      var event=JSON.parse(row[0]),payload=event.payload||{};
+      if(payload.uid!==actor.uid)return;
+      if(event.type==='grant')access[event.slug]=true;
+      if(event.type==='revoke')delete access[event.slug];
+    });
+  }
+  var players=[];
+  roster.teams.forEach(function(team){team.roster.forEach(function(player){
+    if(!actor.admin&&!Object.prototype.hasOwnProperty.call(access,player.slug))return;
+    players.push({slug:player.slug,name:player.name,team:team.name});
+  });});
+  players.sort(function(a,b){return a.name.localeCompare(b.name)||a.slug.localeCompare(b.slug);});
+  return {ok:true,players:players,accessScope:actor.admin?'admin':'linked'};
+}
